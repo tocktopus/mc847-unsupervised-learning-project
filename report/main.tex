@@ -5,7 +5,7 @@
 \usepackage[brazil]{babel}
 \usepackage{csquotes}
 \usepackage{kpfonts}
-\usepackage[a4paper,left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage[a4paper,left=2.4cm,right=2.4cm,top=2.4cm,bottom=2.4cm]{geometry}
 \usepackage{setspace}
 \usepackage{microtype}
 \usepackage{indentfirst}
@@ -202,7 +202,7 @@ Utilizamos RMSE como métrica principal e MAE como medida complementar, limitand
 
 Nessa seção, apresentamos os modelos utilizados nas Etapas 1 e 2, destacando o que cada um assume sobre as avaliações e como seus parâmetros foram ajustados.
 
-\subsection{Baseline aditiva}
+\subsubsection{Baseline aditiva}
 \label{sec:baseline}
 
 A baseline aditiva utiliza apenas os efeitos individuais de usuários e filmes, sem considerar interações entre eles. Sua previsão é dada por:
@@ -214,7 +214,7 @@ A baseline aditiva utiliza apenas os efeitos individuais de usuários e filmes, 
 
 Em que $\mu$ é a média global das notas, enquanto $b_u$ representa a tendência de um usuário dar notas acima ou abaixo da média, e $b_i$, a tendência de um filme receber notas maiores ou menores.
 
-Os vieses são ajsutados por mínimos quadrados com regularização $L_2$, com as avaliações observadas. São aplicadas regularizações separadas para usuários ($\lambda_u$) e filmes ($\lambda_i$), evitando que os vieses tenham valores muito altos. A média global é fixada na média das avaliações do treino, e os vieses são atualizados alternadamente até o final do treinamento. Esse modelo serve como referência para os demais, pois captura diferenças gerais, mas não consegue representar preferências mais específicas. Por isso, nossa hipótese era que o ele ficasse bem abaixo da média global, mas ainda longe de um modelo com interações.
+Os vieses são ajustados por mínimos quadrados com regularização $L_2$, com as avaliações observadas. São aplicadas regularizações separadas para usuários ($\lambda_u$) e filmes ($\lambda_i$), evitando que os vieses tenham valores muito altos. A média global é fixada na média das avaliações do treino, e os vieses são atualizados alternadamente até o final do treinamento. Esse modelo serve como referência para os demais, pois captura diferenças gerais, mas não consegue representar preferências mais específicas. Por isso, nossa hipótese era de que ele ficasse abaixo da média global, mas ainda longe de um modelo com interações.
 
 Na implementação, os vieses foram atualizados alternadamente durante 30 épocas. Os coeficientes de regularização de usuários e filmes são escolhidos separadamente por validação cruzada, testando valores entre 0.01 e 50.
 
@@ -223,7 +223,7 @@ Na implementação, os vieses foram atualizados alternadamente durante 30 época
 
 O PCA é uma técnica de redução de dimensionalidade que busca representar os dados com um número menor de componentes, preservando o máximo possível da variância \cite{marcospca}. Entretanto, como a matriz de avaliações possui muitos valores ausentes, é necessário preenchê-los antes de aplicar o método.
 
-Assim, cada avaliação ausente é substituída pela média do respectivo filme, calculada somente com as notas do treino. Após esse preenchimento,  aplicamos o PCA à matriz centralizada, mantendo apenas os $k$ componentes principais, e essa previsão pode ser escrita como:
+Assim, cada avaliação ausente é substituída pela média do respectivo filme, calculada somente com as notas do treino. Após esse preenchimento, aplicamos o PCA à matriz centralizada, mantendo apenas os $k$ componentes principais, e essa previsão pode ser escrita como:
 
 \begin{equation}
     \hat{R}_{ui} = \bar{R}_i +
@@ -270,7 +270,7 @@ O PPCA estende a ideia do PCA ao utilizar um modelo probabilístico, tornando ex
     \label{eq:ppca}
 \end{equation}
 
-Nesse modelo, $\mu_i$ é a média do filme, $\mathbf{w}_i$ é seu vetor latente e $\sigma^2$ representa a variancia do ruído. Ao contrário do PCA com imputação, o PPCA utiliza apenas as avaliações observadas, então notas ausentes não são preenchidas nem tratadas como zeros.
+Nesse modelo, $\mu_i$ é a média do filme, $\mathbf{w}_i$ é seu vetor latente e $\sigma^2$ representa a variância do ruído. Ao contrário do PCA com imputação, o PPCA utiliza apenas as avaliações observadas, então notas ausentes não são preenchidas nem tratadas como zeros.
 
 O ajuste é realizado pelo algoritmo EM. No passo E, calculamos a distribuição posterior gaussiana de cada usuário, obtendo a média e matriz de covariância. No passo M, utilizamos essas estimativas para atualizar as médias e os vetores dos filmes. A variância $\sigma^2$ é mantida fixa durante o treinamento e escolhida por validação cruzada. Esperávamos que o PPCA apresentasse resultados melhores que o PCA com imputação, por considerar a incerteza das avaliações e utilizar um prior gaussiano para as representações latentes dos usuários.
 
@@ -309,17 +309,152 @@ O PPCA e o VAE, por sua vez, são probabilísticos e representam a incerteza das
 
 
 \section{Resultados}
-% - Tabela com todos os modelos no teste, com intervalos de confiança: RMSE e MAE; NLL para PPCA e VAE; e a métrica de lista.
-% - Comparação entre erro da nota (RMSE) e qualidade das listas.
-% - Fatoração com e sem vieses.
-% - PPCA e VAE linear com as mesmas suposições.
-% - Efeito do decodificador não linear e sensibilidade.
-% - Convergência dos modelos, incluindo a curva em history do VAE.
-% - Tempo de treino e de inferência.
+
+Nesta seção apresentamos os resultados dos modelos avaliados nas duas primeiras etapas do projeto. Primeiro, comparamos o baseline, o PCA com imputação e a fatoração de matrizes. Em seguida, analisamos os modelos probabilísticos, PPCA e VAE, considerando também a influência de seus hiperparâmetros e a convergência do treinamento.
+
+
+\subsection{Comparação geral no conjunto de teste}
+\label{subsec:comparacao-teste}
+
+A Tabela~\ref{tab:resultados-teste} reúne RMSE, MAE e NLL. Os intervalos de confiança de 95\% foram obtidos por bootstrap com 1.000 reamostragens. As métricas de lista são apresentadas na Tabela~\ref{tab:ranking-teste}.
+
+\begin{table}[H]
+    \centering
+    \caption{Desempenho de previsão de notas no conjunto de teste.}
+    \label{tab:resultados-teste}
+    \small
+    \begin{tabular}{@{}lccc@{}}
+        \toprule
+        Modelo & RMSE (IC95\%) & MAE (IC95\%) & NLL \\
+        \midrule
+        Baseline aditiva & \shortstack{0.9355\\[-1pt]\scriptsize [0.9259, 0.9451]} & \shortstack{0.7382\\[-1pt]\scriptsize [0.7305, 0.7463]} & -- \\
+        PCA imputado & \shortstack{0.9735\\[-1pt]\scriptsize [0.9633, 0.9832]} & \shortstack{0.7697\\[-1pt]\scriptsize [0.7615, 0.7781]} & -- \\
+        MF sem vieses & \shortstack{0.9276\\[-1pt]\scriptsize [0.9185, 0.9370]} & \shortstack{0.7346\\[-1pt]\scriptsize [0.7272, 0.7428]} & -- \\
+        MF com vieses & \shortstack{\textbf{0.9077}\\[-1pt]\scriptsize [0.8984, 0.9174]} & \shortstack{\textbf{0.7142}\\[-1pt]\scriptsize [0.7067, 0.7222]} & -- \\
+        PPCA & \shortstack{0.9197\\[-1pt]\scriptsize [0.9099, 0.9298]} & \shortstack{0.7196\\[-1pt]\scriptsize IC --$^{a}$} & 1.4941 \\
+        VAE linear & \shortstack{0.9302\\[-1pt]\scriptsize [0.9206, 0.9402]} & \shortstack{0.7315\\[-1pt]\scriptsize IC --$^{a}$} & 1.4983 \\
+        VAE não linear & \shortstack{0.9401\\[-1pt]\scriptsize [0.9305, 0.9505]} & \shortstack{0.7369\\[-1pt]\scriptsize IC --$^{a}$} & 1.4970 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
 \subsection{Etapa 1}
+\subsubsection{Baseline aditiva}
+\label{subsec:resultados-baseline}
+
+Após o treino do baseline aditivo, a melhor configuração foi $\lambda_u=5$ e $\lambda_i=1$. No conjunto de teste, obtivemos RMSE de 0.9355 (IC95\% [0.9259, 0.9451]) e MAE de 0.7382 (IC95\% [0.7305, 0.7463]), contra 1.1218 e 0.9418, respectivamente, para a média global. Portanto, os vieses individuais trouxeram uma melhora considerável, reduzindo o RMSE em aproximadamente 16,6\%.
+
+Os vieses parecem acompanham as médias individuais, visto que a correlação de Pearson entre $b_u$ e a média de notas do usuário foi 0.8623 (e -0.1481 com o número de avaliações). Para filmes, a correlação entre $b_i$ e a média observada foi 0.8584 (e 0.3674 com a quantidade de avaliações). Isso sugere que $b_u$ captura o jeito de dar nota, enquanto $b_i$ representa a tendência de um filme receber avaliações maiores ou menores. Os vieses de filme foram mais dispersos (desvio-padrão de 0.56, contra 0.37), mas $b_i$ não representa apenas a qualidade do filme, pois também depende de quem o avaliou. 
+
+\subsubsection{PCA com imputação}
+\label{subsec:resultados-pca}
+
+Após treinarmos o PCA, o melhor valor de $k$ obtido foi $k=10$, com RMSE de validação de $0.9930\pm0.0084$ e MAE de $0.7867\pm0.0062$. Na Figura~\ref{fig:pca-k}, observamos que o RMSE cai de 1.0086 ($k=1$) para 0.9930 ($k=10$), mas sobe a partir daí, chegando a 1.0226 em $k=200$. Isso sugere que o aumento da dimensão latente inicialmente melhora a representação, mas passa a introduzir componentes que não contribuem para a previsão das notas.
+
+No conjunto de teste, o PCA obteve RMSE de 0.9735 (IC95\% [0.9633, 0.9832]) e MAE de 0.7697 (IC95\% [0.7615, 0.7781]), ficando atrás do baseline. Uma possível explicação é que a imputação atribui a mesma média do filme a todas as notas ausentes, reduzindo artificialmente as diferenças entre usuários. Além disso, o modelo não possui um viés específico de usuário, fazendo com que essa tendência precise ser representada indiretamente pelos vetores latentes.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.65\linewidth]{figures/curva-pca-k.png}
+    \caption{RMSE médio de validação do PCA com imputação em função do número de componentes. As barras representam o desvio-padrão entre os cinco folds.}
+    \label{fig:pca-k}
+\end{figure}
+
+\subsubsection{Fatoração de matrizes}
+\label{subsec:resultados-mf}
+
+A seleção foi feita em duas etapas: primeiro, selecionamos $k$, mantendo as regularizações em 0.1; e depois, obtivemos as regularizações para o melhor $k$. Dessa forma, a melhor configuração foi de $k=200$, $\lambda_z=0.1$ e $\lambda_b=0.05$, com RMSE de validação de $0.9233\pm0.0076$. A diferença entre $k=100$ e $k=200$ foi pequena (RMSE 0.9247 e 0.9243), sugerindo ganhos cada vez menores a partir desse ponto. 
+
+No conjunto de teste, a fatoração com vieses obteve RMSE de 0.9077 (IC95\% [0.8984, 0.9174]) e MAE de 0.7142 (IC95\% [0.7067, 0.7222]), os melhores resultados entre os modelos avaliados. Já a versão sem vieses obteve RMSE de 0.9276 (IC95\% [0.9185, 0.9370]) e MAE de 0.7346 (IC95\% [0.7272, 0.7428]). Em ambas as métricas, o intervalo da versão sem vieses se sobrepõe ao do baseline, enquanto o da versão com vieses não. Isso é consistente com a contribuição dos efeitos aditivos de usuários e filmes para a previsão das notas, indicando que as interações latentes, isoladamente, não foram suficientes para produzir uma melhora clara em relação ao baseline.
+
+Observando as métricas de lista (Tabela~\ref{tab:ranking-teste}), observamos que a fatoração sem vieses obteve os melhores resultados nas três métricas. Esse resultado parece indicar que minimizar o erro de previsão não necessariamente produz as melhores recomendações. Esse resultado evidencia que minimizar o erro de previsão não necessariamente produz as melhores recomendações. 
+
+\begin{table}[H]
+    \centering
+    \caption{Métricas de recomendação no conjunto de teste.}
+    \label{tab:ranking-teste}
+    \small
+    \begin{tabular}{@{}lccc@{}}
+        \toprule
+        Modelo & Precision@10 & HitRate@10 & NDCG@10 \\
+        \midrule
+        Baseline aditiva & 0.0207 & 0.1765 & 0.0183 \\
+        PCA imputado & 0.0025 & 0.0205 & 0.0044 \\
+        MF sem vieses & \textbf{0.0856} & \textbf{0.4543} & \textbf{0.1009} \\
+        MF com vieses & 0.0665 & 0.3854 & 0.0746 \\
+        PPCA & --$^{b}$ & --$^{b}$ & --$^{b}$ \\
+        VAE linear & --$^{b}$ & --$^{b}$ & --$^{b}$ \\
+        VAE não linear & --$^{b}$ & --$^{b}$ & --$^{b}$ \\
+        \bottomrule
+    \end{tabular}
+    \vspace{1mm}
+\end{table}
+
+Portanto, menor erro de nota não implica necessariamente melhor recomendação. O termo $b_u$ é constante para todos os filmes de um usuário e não altera sua ordenação; já $b_i$ favorece os mesmos filmes para usuários diferentes. Sem vieses, a ordenação depende mais das interações latentes específicas de cada usuário.
 
 \subsection{Etapa 2}
+\subsubsection{PCA probabilístico (PPCA)}
+\label{subsec:resultados-ppca}
+
+Antes do treino, esperávamos que o PPCA superasse o PCA imputado. A melhor configuração foi $k=20$ e $\sigma^2=2$, com RMSE de validação de $0.9457\pm0.0071$. No conjunto de teste, obtivemos RMSE de 0.9197 (IC95\% [0.9099, 0.9298]), MAE de 0.7196 e NLL de 1.4941. Assim, o PPCA superou o PCA imputado, o baseline e a fatoração sem vieses, mas ficou numericamente atrás da fatoração com vieses.
+
+A menor NLL média na validação ocorreu com $k=5$ e $\sigma^2=2$ (1.5046), enquanto o menor RMSE ocorreu com $k=20$ e $\sigma^2=2$ (NLL 1.5074). Como os valores são próximos, não há diferença clara por NLL. Além disso, $k=20$ e $\sigma^2=2$ estão nos limites da grade testada, então outras dimensões e variâncias não foram descartadas.
+
+\subsubsection{Autoencoder variacional (VAE)}
+\label{subsec:resultados-vae}
+
+Comparamos o VAE linear ao PPCA utilizando os mesmos valores de $k=20$ e $\sigma^2=2$. O VAE linear obteve RMSE de 0.9302 (IC95\% [0.9206, 0.9402]), MAE de 0.7315 e NLL de 1.4983, ficando numericamente atrás do PPCA nas três métricas. Apesar de utilizarem as mesmas suposições para a verossimilhança e os mesmos parâmetros, o PPCA estima a posterior pelo algoritmo EM, enquanto o VAE aprende médias e variâncias latentes específicas para cada usuário.
+
+O decodificador não linear não melhorou as previsões:o RMSE aumentou para 0.9401 (IC95\% [0.9305, 0.9505]) e o MAE para 0.7369. Sua NLL (1.4970) foi ligeiramente menor que a do VAE linear, mas continuou acima da do PPCA. Na sensibilidade a $\beta$, variado entre 0.5, 1.0 e 2.0, $\beta=1.0$ apresentou o menor RMSE e MAE médios; as NLLs de $\beta=1.0$ e 2.0 foram praticamente iguais (Tabela~\ref{tab:vae-beta}).
+
+\begin{table}[H]
+    \centering
+    \caption{Sensibilidade do VAE não linear ao parâmetro $\beta$ na validação cruzada.}
+    \label{tab:vae-beta}
+    \small
+    \begin{tabular}{@{}cccc@{}}
+        \toprule
+        $\beta$ & RMSE médio $\pm$ DP & MAE médio $\pm$ DP & NLL média $\pm$ DP \\
+        \midrule
+        0.5 & $0.9836\pm0.0061$ & $0.7675\pm0.0038$ & $1.5168\pm0.0028$ \\
+        1.0 & $\mathbf{0.9632\pm0.0078}$ & $\mathbf{0.7556\pm0.0051}$ & $1.5083\pm0.0034$ \\
+        2.0 & $0.9679\pm0.0083$ & $0.7635\pm0.0054$ & $1.5084\pm0.0039$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+A Figura~\ref{fig:convergencia-vae} apresenta a evolução do ELBO médio em \texttt{history}. As curvas aumentam e se aproximam, com pequenas oscilações no final, indicando convergência razoável.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.65\linewidth]{figures/convergencia_vae.png}
+    \caption{Evolução do ELBO médio durante o treinamento dos VAEs linear e não linear.}
+    \label{fig:convergencia-vae}
+\end{figure}
+
+\subsection{Tempo de execução}
+\label{subsec:tempo-execucao}
+
+A Tabela~\ref{tab:tempo} apresenta os tempos registrados. Os VAEs foram mais rápidos no treinamento, enquanto a fatoração foi mais lenta na inferência sobre os 19.304 pares do teste.
+
+\begin{table}[H]
+    \centering
+    \caption{Tempo de treinamento e inferência dos modelos.}
+    \label{tab:tempo}
+    \small
+    \begin{tabular}{@{}lcc@{}}
+        \toprule
+        Modelo & Treinamento (s) & Inferência no teste (ms) \\
+        \midrule
+        Fatoração de matrizes (SGD) & 32.92 & 38.21 \\
+        PPCA (EM)                   & 35.23 & 4.86 \\
+        VAE linear                  & 11.61 & 3.78 \\
+        VAE não linear              & 9.77  & 4.71 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Os tempos dependem da implementação e do ambiente e não devem ser extrapolados diretamente para bases maiores. Em resumo, a fatoração com vieses apresentou o menor RMSE e MAE, a fatoração sem vieses as melhores métricas de lista e o PPCA os melhores resultados entre os modelos probabilísticos.
 
 
 \section{Análise dos Espaços Latentes}
@@ -434,7 +569,7 @@ As implementações foram feitas utilizando principalmente NumPy e PyTorch, com 
 
 A Tabela~\ref{tab:configuracoes} resume as principais configurações utilizadas nos experimentos.
 
-\begin{table}[htbp]
+\begin{table}[h]
     \centering
     \caption{Configurações utilizadas no treinamento dos modelos.}
     \label{tab:configuracoes}
@@ -470,5 +605,22 @@ A Tabela~\ref{tab:configuracoes} resume as principais configurações utilizadas
     \end{tabular}
 \end{table}
 
+\subsection{Busca de hiperparâmetros do baseline}
+
+A Figura~\ref{fig:heatmap-baseline} mostra o RMSE médio de validação cruzada para a grade de regularização dos vieses do baseline. Ela complementa o resultado principal, sem ocupar espaço na seção de resultados.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.5\linewidth]{figures/grade_regularizacao_baseline.png}
+    \caption{RMSE médio de validação cruzada do baseline aditivo em função das regularizações dos vieses de usuário e filme.}
+    \label{fig:heatmap-baseline}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.7\linewidth]{figures/vieses_baseline.png}
+    \caption{Distribuição dos vieses de usuário e filme.}
+    \label{fig:vieses-baseline}
+\end{figure}
 
 \end{document}

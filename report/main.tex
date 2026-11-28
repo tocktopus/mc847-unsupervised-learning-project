@@ -165,7 +165,7 @@ em que $\mu$ é a média global das notas, $b_u$ e $b_i$ representam os vieses d
 O conjunto utilizado para a condução dos experimentos é o \textbf{\textit{MovieLens 100K}} \cite{harper2015movielens}, composto por 100.000 avaliações inteiras, de 1 a 5, feitas por 943 usuários sobre 1.682 filmes, e aproximadamente 93,7\% dos pares usuário-filme não possuem avaliação. A Tabela~\ref{tab:dados}, apresentada no Apêndice, resume as principais estatísticas do conjunto.
 
 
-Após a exploração inicial dos dados, observamos que as notas 4 e 3 são as mais frequentes, representando 34,2\% e 27,1\% das avaliações, respectivamente, mostrando uma não-uniformidade. A média geral é 3,53, indicando uma concentração ligeiramente maior de avaliações positivas. Também podemos observar uma diferença considerável na quantidade de avaliações por usuário e por filme, tendo em vista índices de Gini dessa quantidade são 0,472 para usuários e 0,629 para filmes, mostrando uma desigualdade na concentração de avaliações.
+Após a exploração inicial dos dados (Figura~\ref{fig:distribuicao-notas}), observamos que as notas 4 e 3 são as mais frequentes, representando 34,2\% e 27,1\% das avaliações, respectivamente, mostrando uma não-uniformidade. A média geral é 3,53, indicando uma concentração ligeiramente maior de avaliações positivas. Também podemos observar uma diferença considerável na quantidade de avaliações por usuário e por filme, tendo em vista a Figura~\ref{fig:atividade}, e os índices de Gini dessa quantidade são 0,472 para usuários e 0,629 para filmes.
 
 Essa distribuição também está relacionada à ausência não aleatória de notas. Uma nota ausente não significa necessariamente uma avaliação negativa, tendo em vista que um usuário pode não avaliar um filme por não tê-lo assistido. O conjunto inclui ainda metadados de usuários, como idade, gênero e ocupação, e de filmes, como ano de lançamento e gênero, que foram utilizados posteriormente para analisar os espaços latentes, mas não como entrada dos modelos. Uma visualização inicial deles pode ser vista na Figura~\ref{fig:perfil-metadados}, no Apêndice.
 
@@ -195,14 +195,117 @@ A escolha dos hiperparâmetros foi feita por validação cruzada de 5 folds dent
 
 Utilizamos RMSE como métrica principal e MAE como medida complementar, limitando as notas previstas ao intervalo de 1 a 5. Para os modelos probabilísticos, também calculamos a NLL média. Além da previsão de notas, avaliamos a qualidade das listas de recomendação por meio de Precision@10, HitRate@10 e NDCG@10. Consideramos relevante um filme com nota no teste maior ou igual a 4, e os candidatos foram todos os filmes que o usuário não havia avaliado no treino. Assim, essas métricas permitem avaliar não apenas o erro das notas, mas também a capacidade dos modelos de ordenar os filmes.
 
+
+
 \section{Modelos e suposições}
-% - O que cada modelo supõe e como é ajustado:
-%   - Baseline: vieses por mínimos quadrados regularizados.
-%   - PCA com imputação: aproximação de posto 𝑘 e efeitos da imputação pela média.
-%   - Fatoração de matrizes: perda nos dados observados, regularização 𝐿2 e SGD.
-%   - PPCA: modelo gerador, algoritmo EM e posterior gaussiana.
-%   - VAE: média e variância aprendidas por usuário, truque da reparametrização e ELBO.
-% - Comparação entre modelos determinísticos e probabilísticos.
+\label{sec:modelos}
+
+Nessa seção, apresentamos os modelos utilizados nas Etapas 1 e 2, destacando o que cada um assume sobre as avaliações e como seus parâmetros foram ajustados.
+
+\subsection{Baseline aditiva}
+\label{sec:baseline}
+
+A baseline aditiva utiliza apenas os efeitos individuais de usuários e filmes, sem considerar interações entre eles. Sua previsão é dada por:
+
+\begin{equation}
+    \hat{R}_{ui} = \mu + b_u + b_i,
+    \label{eq:baseline}
+\end{equation}
+
+Em que $\mu$ é a média global das notas, enquanto $b_u$ representa a tendência de um usuário dar notas acima ou abaixo da média, e $b_i$, a tendência de um filme receber notas maiores ou menores.
+
+Os vieses são ajsutados por mínimos quadrados com regularização $L_2$, com as avaliações observadas. São aplicadas regularizações separadas para usuários ($\lambda_u$) e filmes ($\lambda_i$), evitando que os vieses tenham valores muito altos. A média global é fixada na média das avaliações do treino, e os vieses são atualizados alternadamente até o final do treinamento. Esse modelo serve como referência para os demais, pois captura diferenças gerais, mas não consegue representar preferências mais específicas. Por isso, nossa hipótese era que o ele ficasse bem abaixo da média global, mas ainda longe de um modelo com interações.
+
+Na implementação, os vieses foram atualizados alternadamente durante 30 épocas. Os coeficientes de regularização de usuários e filmes são escolhidos separadamente por validação cruzada, testando valores entre 0.01 e 50.
+
+\subsection{PCA com imputação}
+\label{sec:pca}
+
+O PCA é uma técnica de redução de dimensionalidade que busca representar os dados com um número menor de componentes, preservando o máximo possível da variância \cite{marcospca}. Entretanto, como a matriz de avaliações possui muitos valores ausentes, é necessário preenchê-los antes de aplicar o método.
+
+Assim, cada avaliação ausente é substituída pela média do respectivo filme, calculada somente com as notas do treino. Após esse preenchimento,  aplicamos o PCA à matriz centralizada, mantendo apenas os $k$ componentes principais, e essa previsão pode ser escrita como:
+
+\begin{equation}
+    \hat{R}_{ui} = \bar{R}_i +
+    \mathbf{z}_u^\top \mathbf{w}_i,
+    \label{eq:pca}
+\end{equation}
+
+em que $\mathbf{z}_u$ é a representação do usuário e $\mathbf{w}_i$ representa o filme no espaço reduzido.
+
+Uma limitação importante é que a imputação trata todas as notas ausentes como se fossem iguais à média do filme. Isso pode reduzir artificialmente as diferenças entre usuários, já que os valores imputados não representam preferências individuais. Nossa hipótese inicial era que o PCA imputado ficasse entre a média global e o baseline, com k pequeno subajustando e k grande começando a ajustar o ruído e a estrutura artificial da imputação.
+
+No nosso treinamento, o número de componentes é escolhido por validação cruzada de 5 folds, testando valores de $k$ entre 1 e 200. Todas as médias utilizadas na imputação são calculadas com as avaliações do conjunto de treino.
+
+
+\subsection{Fatoração de matrizes}
+\label{sec:mf}
+
+Diferentemente do PCA com imputação, a fatoração de matrizes aprende as representações latentes diretamente a partir das avaliações observadas, sem preencher os valores ausentes \cite{marcosmatrix}. A previsão combina os vieses individuais com a compatibilidade entre os vetores latentes:
+
+\begin{equation}
+    \hat{R}_{ui} =
+    \mu + b_u + b_i + \mathbf{z}_u^\top \mathbf{w}_i.
+    \label{eq:mf-predicao}
+\end{equation}
+
+O treinamento minimiza o erro quadrático nas avaliações observadas, com regularização $L_2$ para controlar o tamanho dos vieses e dos vetores latentes. A média global $\mu$ é fixada na média do treino, e os parâmetros são atualizados por SGD, utilizando cada avaliação observada para ajustar os vetores e vieses. Também treinamos uma versão sem vieses, removendo $b_u$ e $b_i$ da previsão, permitindo investigar a contribuição dos efeitos individuais e das interações latentes para o desempenho do modelo. Nossa hipótese inicial era que a fatoração superasse o baseline e o PCA, e que os vieses explicassem a maior parte do ganho, com as interações latentes contribuindo para o restante.
+
+A implementação utiliza 15 épocas de treinamento e taxa de aprendizado de 0.02. O número de fatores foi escolhido entre 50, 100 e 200, e as regularizações entre 0.05, 0.1 e 0.5. A escolha foi feita em duas etapas (primeiro k, com as regularizações fixas, depois as regularizações no melhor k).
+
+
+\subsection{PCA probabilístico (PPCA)}
+\label{sec:ppca}
+
+O PPCA estende a ideia do PCA ao utilizar um modelo probabilístico, tornando explícitas as hipóteses sobre as representações latentes e o ruído das avaliações \cite{marcospca}. O modelo assume que cada usuário possui um vetor latente com prior gaussiano e que as notas observadas seguem uma distribuição normal:
+
+\begin{equation}
+    \mathbf{z}_u \sim \mathcal{N}(\mathbf{0},\mathbf{I}_k),
+    \qquad
+    R_{ui}\mid\mathbf{z}_u
+    \sim
+    \mathcal{N}\left(
+    \mu_i+\mathbf{z}_u^\top\mathbf{w}_i,\sigma^2
+    \right).
+    \label{eq:ppca}
+\end{equation}
+
+Nesse modelo, $\mu_i$ é a média do filme, $\mathbf{w}_i$ é seu vetor latente e $\sigma^2$ representa a variancia do ruído. Ao contrário do PCA com imputação, o PPCA utiliza apenas as avaliações observadas, então notas ausentes não são preenchidas nem tratadas como zeros.
+
+O ajuste é realizado pelo algoritmo EM. No passo E, calculamos a distribuição posterior gaussiana de cada usuário, obtendo a média e matriz de covariância. No passo M, utilizamos essas estimativas para atualizar as médias e os vetores dos filmes. A variância $\sigma^2$ é mantida fixa durante o treinamento e escolhida por validação cruzada. Esperávamos que o PPCA apresentasse resultados melhores que o PCA com imputação, por considerar a incerteza das avaliações e utilizar um prior gaussiano para as representações latentes dos usuários.
+
+Executamos o algoritmo EM durante 30 épocas, e a escolha dos hiperparâmetros foi feita por validação cruzada, testando
+k entre 5, 10 e 20, e $\sigma^2$ entre 2 e 4.
+
+\subsection{Autoencoder variacional (VAE)}
+\label{sec:vae}
+
+O VAE também utiliza uma abordagem probabilística, mas aprende uma distribuição latente própria para cada usuário \cite{marcosvae}. Em nossa implementação, cada usuário possui uma média $\mathbf{m}_u$ e uma variância diagonal $\mathbf{s}_u^2$, aprendidas diretamente como parâmetros, sem uma rede codificadora que receba as avaliações como entrada. A distribuição latente é:
+
+\begin{equation}
+    q_\phi(\mathbf{z}_u) =
+    \mathcal{N}\left(
+    \mathbf{m}_u,\operatorname{diag}(\mathbf{s}_u^2)
+    \right).
+    \label{eq:vae-posterior}
+\end{equation}
+
+Durante o treinamento, os vetores são amostrados utilizando o truque da reparametrização: \(\mathbf{z}_u =
+    \mathbf{m}_u + \mathbf{s}_u \odot \boldsymbol{\epsilon},
+    \qquad
+    \boldsymbol{\epsilon}\sim\mathcal{N}(\mathbf{0},\mathbf{I}_k).
+    \label{eq:reparam}\)
+    
+O decodificador utiliza esses vetores para prever as notas dos filmes. O treinamento maximiza o ELBO, que considera a reconstrução das avaliações observadas e uma regularização em relação a uma normal padrão. O parâmetro $\beta$ controla o peso dessa regularização.
+
+Testamos duas versões do decodificador, uma linear e outra não linear, com uma camada oculta de 32 unidades e ativação Tanh. O treinamento utilizou 300 épocas e taxa de aprendizado de 0.01. Também variamos $\beta$ entre 0.5, 1.0 e 2.0, mantendo os demais parâmetros fixos. Esperávamos que o VAE linear apresentasse resultados próximos ao PPCA e que a versão não linear pudesse melhorar as previsões.
+
+\subsection{Comparação entre os modelos}
+
+Os modelos diferem principalmente na forma como representam as avaliações. O baseline considera apenas os efeitos individuais dos usuários e filmes, enquanto o PCA e a fatoração acrescentam representações latentes. A diferença entre esses dois últimos está no tratamento das notas ausentes: o PCA utiliza imputação pela média dos filmes, enquanto a fatoração aprende diretamente com as avaliações observadas.
+
+O PPCA e o VAE, por sua vez, são probabilísticos e representam a incerteza das avaliações e dos vetores latentes, permitindo também calcular a NLL. A principal diferença está no treinamento: o PPCA utiliza o algoritmo EM, enquanto o VAE aprende suas representações por meio da otimização do ELBO.
+
 
 
 \section{Resultados}
@@ -210,7 +313,7 @@ Utilizamos RMSE como métrica principal e MAE como medida complementar, limitand
 % - Comparação entre erro da nota (RMSE) e qualidade das listas.
 % - Fatoração com e sem vieses.
 % - PPCA e VAE linear com as mesmas suposições.
-% - Efeito do decodificador não linear e sensibilidade a 𝛽, 𝜎2 ou 𝑘.
+% - Efeito do decodificador não linear e sensibilidade.
 % - Convergência dos modelos, incluindo a curva em history do VAE.
 % - Tempo de treino e de inferência.
 
@@ -220,10 +323,7 @@ Utilizamos RMSE como métrica principal e MAE como medida complementar, limitand
 
 
 \section{Análise dos Espaços Latentes}
-% - Projeções 2D (PCA e t-SNE) dos quatro modelos.
-% - Tabela com 𝑅2 (Ridge) e ROC-AUC (LogisticRegression) em dados não usados no ajuste, para os metadados de usuários e filmes.
-% - Comparação de distâncias e vizinhanças entre os modelos.
-% - Discussão: que informação cada espaço organiza melhor?
+
 
 
 \section{Projeto}
@@ -249,7 +349,6 @@ Modelos de recomendação e análise de espaços latentes}.
 Instituto de Computação, UNICAMP, 2026.
 Disponível em:
 \url{https://www.ic.unicamp.br/mraimundo/teaching/unsupervised-learning/projeto.html}.
-Acesso em: 28 nov. 2026.
 
 \bibitem{harper2015movielens}
 HARPER, F. M.; KONSTAN, J. A.
@@ -257,6 +356,32 @@ The MovieLens Datasets: History and Context.
 \textit{ACM Transactions on Interactive Intelligent Systems},
 v. 5, n. 4, art. 19, 2015.
 DOI: \url{https://doi.org/10.1145/2827872}.
+
+
+\bibitem{marcospca}
+RAIMUNDO, M. M.
+\textit{Aula 6: O Mundo Linear -- PCA, PPCA e Autoencoders Lineares}.
+Aprendizado Não Supervisionado.
+Instituto de Computação, UNICAMP, 2026.
+Disponível em:
+\url{https://www.ic.unicamp.br/mraimundo/teaching/unsupervised-learning/aula06/notas.html}.
+
+\bibitem{marcosmatrix}
+RAIMUNDO, M. M.
+\textit{Aula 10: Sistemas de Recomendação -- Fatoração de Matrizes (SVD e NMF)}.
+Aprendizado Não Supervisionado.
+Instituto de Computação, UNICAMP, 2026.
+Disponível em:
+\url{https://www.ic.unicamp.br/mraimundo/teaching/unsupervised-learning/aula10/notas.html}.
+
+\bibitem{marcosvae}
+RAIMUNDO, M. M.
+\textit{Aula 7: Autoencoders Profundos e o Autoencoder Variacional}.
+Aprendizado Não Supervisionado.
+Instituto de Computação, UNICAMP, 2026.
+Disponível em:
+\url{https://www.ic.unicamp.br/mraimundo/teaching/unsupervised-learning/aula07/notas.html}.
+
 
 \end{thebibliography}
 
@@ -298,7 +423,52 @@ DOI: \url{https://doi.org/10.1145/2827872}.
     \centering
     \includegraphics[width=0.90\linewidth]{figures/perfil-metadados.png}
     \caption{Distribuição dos metadados dos usuários e dos filmes.}
-    \label{fig:placeholder}
+    \label{fig:perfil-metadados}
 \end{figure}
+
+
+\subsection{Detalhes de implementação}
+\label{ap:implementacao}
+
+As implementações foram feitas utilizando principalmente NumPy e PyTorch, com sementes aleatórias fixadas em 42 para facilitar a reprodutibilidade. A seleção dos hiperparâmetros foi realizada por validação cruzada de 5 folds, distribuindo as avaliações de cada usuário entre os folds.
+
+A Tabela~\ref{tab:configuracoes} resume as principais configurações utilizadas nos experimentos.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Configurações utilizadas no treinamento dos modelos.}
+    \label{tab:configuracoes}
+    \small
+    \begin{tabular}{@{}p{0.19\linewidth}p{0.72\linewidth}@{}}
+        \toprule
+        Modelo & Configuração \\
+        \midrule
+        Baseline &
+        30 épocas. Regularizações dos vieses de usuários e filmes
+        escolhidas entre
+        $\{0.01, 0.1, 1, 5, 10, 25, 50\}$. \\
+
+        PCA imputado &
+        Número de componentes escolhido entre
+        $k \in \{1,2,3,5,8,10,15,20,30,50,75,100,150,200\}$. \\
+
+        Fatoração &
+        15 épocas, taxa de aprendizado 0.02 e
+        $k \in \{50,100,200\}$. As regularizações dos vetores e
+        vieses foram escolhidas entre $\{0.05,0.1,0.5\}$,
+        em duas etapas. \\
+
+        PPCA &
+        30 épocas, com $k \in \{5,10,20\}$ e
+        $\sigma^2 \in \{2,4\}$. \\
+
+        VAE &
+        300 épocas e taxa de aprendizado 0.01.
+        Decodificador não linear com 32 unidades ocultas.
+        O parâmetro $\beta$ foi testado em $\{0.5,1,2\}$. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
 
 \end{document}

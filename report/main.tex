@@ -202,7 +202,7 @@ Utilizamos RMSE como métrica principal e MAE como medida complementar, limitand
 
 Nessa seção, apresentamos os modelos utilizados nas Etapas 1 e 2, destacando o que cada um assume sobre as avaliações e como seus parâmetros foram ajustados.
 
-\subsubsection{Baseline aditiva}
+\subsection{Baseline aditiva}
 \label{sec:baseline}
 
 A baseline aditiva utiliza apenas os efeitos individuais de usuários e filmes, sem considerar interações entre eles. Sua previsão é dada por:
@@ -331,9 +331,9 @@ A Tabela~\ref{tab:resultados-teste} reúne RMSE, MAE e NLL. Os intervalos de con
         PCA imputado & \shortstack{0.9735\\[-1pt]\scriptsize [0.9633, 0.9832]} & \shortstack{0.7697\\[-1pt]\scriptsize [0.7615, 0.7781]} & -- \\
         MF sem vieses & \shortstack{0.9276\\[-1pt]\scriptsize [0.9185, 0.9370]} & \shortstack{0.7346\\[-1pt]\scriptsize [0.7272, 0.7428]} & -- \\
         MF com vieses & \shortstack{\textbf{0.9077}\\[-1pt]\scriptsize [0.8984, 0.9174]} & \shortstack{\textbf{0.7142}\\[-1pt]\scriptsize [0.7067, 0.7222]} & -- \\
-        PPCA & \shortstack{0.9197\\[-1pt]\scriptsize [0.9099, 0.9298]} & \shortstack{0.7196\\[-1pt]\scriptsize IC --$^{a}$} & 1.4941 \\
-        VAE linear & \shortstack{0.9302\\[-1pt]\scriptsize [0.9206, 0.9402]} & \shortstack{0.7315\\[-1pt]\scriptsize IC --$^{a}$} & 1.4983 \\
-        VAE não linear & \shortstack{0.9401\\[-1pt]\scriptsize [0.9305, 0.9505]} & \shortstack{0.7369\\[-1pt]\scriptsize IC --$^{a}$} & 1.4970 \\
+        PPCA & \shortstack{0.9197\\[-1pt]\scriptsize [0.9099, 0.9298]} & \shortstack{0.7196\\[-1pt]\scriptsize [0.7120, 0.7278]} & 1.4941 \\
+        VAE linear & \shortstack{0.9302\\[-1pt]\scriptsize [0.9206, 0.9402]} & \shortstack{0.7315\\[-1pt]\scriptsize [0.7239, 0.7393]} & 1.4983 \\
+        VAE não linear & \shortstack{0.9401\\[-1pt]\scriptsize [0.9305, 0.9505]} & \shortstack{0.7369\\[-1pt]\scriptsize [0.7295, 0.7450]} & 1.4970 \\
         \bottomrule
     \end{tabular}
 \end{table}
@@ -382,9 +382,6 @@ Observando as métricas de lista (Tabela~\ref{tab:ranking-teste}), observamos qu
         PCA imputado & 0.0025 & 0.0205 & 0.0044 \\
         MF sem vieses & \textbf{0.0856} & \textbf{0.4543} & \textbf{0.1009} \\
         MF com vieses & 0.0665 & 0.3854 & 0.0746 \\
-        PPCA & --$^{b}$ & --$^{b}$ & --$^{b}$ \\
-        VAE linear & --$^{b}$ & --$^{b}$ & --$^{b}$ \\
-        VAE não linear & --$^{b}$ & --$^{b}$ & --$^{b}$ \\
         \bottomrule
     \end{tabular}
     \vspace{1mm}
@@ -423,11 +420,11 @@ O decodificador não linear não melhorou as previsões:o RMSE aumentou para 0.9
     \end{tabular}
 \end{table}
 
-A Figura~\ref{fig:convergencia-vae} apresenta a evolução do ELBO médio em \texttt{history}. As curvas aumentam e se aproximam, com pequenas oscilações no final, indicando convergência razoável.
+A Figura~\ref{fig:convergencia-vae} apresenta a evolução do ELBO médio em \texttt{history}. As curvas aumentam e se aproximam, com leves oscilações, indicando convergência razoável.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.65\linewidth]{figures/convergencia_vae.png}
+    \includegraphics[width=0.6\linewidth]{figures/convergencia_vae.png}
     \caption{Evolução do ELBO médio durante o treinamento dos VAEs linear e não linear.}
     \label{fig:convergencia-vae}
 \end{figure}
@@ -439,26 +436,93 @@ A Tabela~\ref{tab:tempo} apresenta os tempos registrados. Os VAEs foram mais rá
 
 \begin{table}[H]
     \centering
-    \caption{Tempo de treinamento e inferência dos modelos.}
+    \caption{Tempo de treinamento e inferência dos modelos na execução mais recente.}
     \label{tab:tempo}
     \small
     \begin{tabular}{@{}lcc@{}}
         \toprule
         Modelo & Treinamento (s) & Inferência no teste (ms) \\
         \midrule
-        Fatoração de matrizes (SGD) & 32.92 & 38.21 \\
-        PPCA (EM)                   & 35.23 & 4.86 \\
-        VAE linear                  & 11.61 & 3.78 \\
-        VAE não linear              & 9.77  & 4.71 \\
+        Fatoração de matrizes (SGD) & 43.22 & 77.67 \\
+        PPCA (EM)                   & 47.94 & 9.47 \\
+        VAE linear                  & 11.36 & 9.67 \\
+        VAE não linear              & 9.89  & 16.13 \\
         \bottomrule
     \end{tabular}
 \end{table}
 
-Os tempos dependem da implementação e do ambiente e não devem ser extrapolados diretamente para bases maiores. Em resumo, a fatoração com vieses apresentou o menor RMSE e MAE, a fatoração sem vieses as melhores métricas de lista e o PPCA os melhores resultados entre os modelos probabilísticos.
+Os tempos dependem da implementação e do ambiente e não devem ser extrapolados diretamente para bases maiores.
+Os VAEs apresentaram os menores tempos de treinamento (aproximadamente 10 s), enquanto a fatoração e o PPCA levaram cerca de 43 e 48 s. Na inferência, a fatoração foi mais lenta (77.67 ms), enquanto PPCA e VAE linear apresentaram tempos próximos. O VAE não linear levou 16.13 ms, devido à camada adicional do decodificador.  Em resumo, a fatoração com vieses apresentou o menor RMSE e MAE, a fatoração sem vieses as melhores métricas de lista e o PPCA os melhores resultados entre os modelos probabilísticos.
+
 
 
 \section{Análise dos Espaços Latentes}
+\label{sec:espacos-latentes}
 
+Nesta etapa, investigamos quais características de usuários e filmes aparecem nos espaços latentes, para analisar o que os modelos aprenderam implicitamente a partir das avaliações, sem receber diretamente os metadados. Comparamos quatro modelos: PCA imputado, fatoração de matrizes com vieses, PPCA e VAE linear. Para manter a comparação controlada, todos foram representados com $k=20$. Assim, a fatoração foi novamente treinada com 20 fatores, em vez de $k=200$, que havia sido escolhido para a previsão de notas.
+
+\subsection{Projeções bidimensionais}
+
+Projetamos os vetores de usuários e filmes em duas dimensões por PCA e t-SNE. Neste último, utilizamos perplexidade 30, inicialização por PCA e semente fixa. A Figura~\ref{fig:projecoes-latentes} reúne as projeções dos quatro modelos. As versões coloridas pelos metadados, tanto por usuário (Imagem~\ref{fig:metadados-usuarios}) como por filme (Imagem~\ref{fig:metadados-filmes-gerais}), podem ser observadas no Apêndice.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figures/projecoes_espacos_latentes.png}
+    \caption{Projeções 2D dos espaços latentes de usuários e filmes. As colunas representam os modelos; as linhas mostram PCA dos usuários, t-SNE dos usuários, PCA dos filmes e t-SNE dos filmes. Todos os espaços possuem dimensão original $k=20$.}
+    \label{fig:projecoes-latentes}
+\end{figure}
+
+As projeções dos usuários não mostram separações muito evidentes entre grupos. Para os filmes, o t-SNE revela estruturas locais mais visíveis, embora a forma dos agrupamentos varie entre os modelos. Ao colorir os pontos pelos metadados, não observamos separações claras de usuários por gênero ou idade. O ano de lançamento apresenta agrupamentos mais visíveis nas projeções t-SNE dos filmes, enquanto os gêneros Drama, Comedy e Thriller apresentam bastante sobreposição. A popularidade também acompanha algumas regiões das projeções, principalmente no PCA imputado, PPCA e VAE linear. 
+
+\subsection{Informação dos metadados nos espaços}
+
+Para avaliar a informação recuperável dos espaços latentes, realizamos sondagens lineares com validação cruzada de cinco folds: Ridge para variáveis contínuas ($R^2$) e Regressão Logística para categóricas (ROC-AUC). Os resultados médios estão na Tabela~\ref{tab:sondagens-latentes}.
+
+\begin{table}[H]
+    \centering
+    \caption{Sondagens lineares dos metadados a partir dos espaços latentes (média de cinco folds).}
+    \label{tab:sondagens-latentes}
+    \scriptsize
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabular}{@{}lrrrrrr@{}}
+        \toprule
+        Modelo & Idade ($R^2$) & Gênero (AUC) & Ocupação (AUC) & Ano ($R^2$) & Popularidade ($R^2$) & Gêneros (AUC) \\
+        \midrule
+        PCA imputado & -0.010 & 0.651 & \textbf{0.555} & 0.183 & \textbf{0.632} & \textbf{0.699} \\
+        Fatoração & 0.037 & 0.644 & 0.519 & 0.053 & 0.003 & 0.650 \\
+        PPCA & \textbf{0.095} & 0.689 & 0.550 & \textbf{0.218} & 0.167 & 0.684 \\
+        VAE linear & 0.062 & \textbf{0.690} & 0.545 & 0.211 & 0.210 & 0.674 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+As sondagens (Tabela~\ref{tab:sondagens-latentes}) indicam que os espaços preservam diferentes informações: o PCA imputado apresentou maior associação com a popularidade e os gêneros dos filmes, enquanto PPCA e VAE linear preservaram melhor o ano de lançamento. As características dos usuários foram menos recuperáveis, embora o gênero apresentasse algum sinal nas representações.
+
+\subsection{Comparação de distâncias e vizinhanças}
+
+Para comparar a geometria dos espaços, calculamos a correlação de Pearson entre as distâncias euclidianas e a sobreposição dos dez vizinhos mais próximos, medida pelo índice de Jaccard. Os resultados para usuários e filmes estão na Tabela~\ref{tab:geometria-latentes}.
+
+\begin{table}[H]
+    \centering
+    \caption{Similaridade geométrica entre pares de espaços latentes.}
+    \label{tab:geometria-latentes}
+    \small
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabular}{@{}lrrrr@{}}
+        \toprule
+        Par de modelos & $\rho_U$ & $J_U@10$ & $\rho_I$ & $J_I@10$ \\
+        \midrule
+        PCA -- Fatoração & 0.326 & 0.030 & 0.392 & 0.019 \\
+        PCA -- PPCA      & 0.819 & 0.092 & 0.062 & 0.038 \\
+        PCA -- VAE linear & 0.829 & 0.104 & 0.039 & 0.048 \\
+        Fatoração -- PPCA & 0.509 & 0.037 & 0.427 & 0.032 \\
+        Fatoração -- VAE linear & 0.500 & 0.034 & 0.387 & 0.029 \\
+        PPCA -- VAE linear & \textbf{0.961} & \textbf{0.269} & \textbf{0.876} & \textbf{0.133} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+PPCA e VAE linear apresentaram as geometrias mais semelhantes, com correlação entre distâncias de 0.961 para usuários e 0.876 para filmes, mas baixa sobreposição de vizinhos (Jaccard de 0.269 e 0.133). O PCA imputado também apresentou alta correlação com esses modelos para usuários, mas não para filmes, enquanto a fatoração teve as menores sobreposições locais (0.019 a 0.037). Isso mostra que espaços com organização global semelhante podem preservar vizinhanças distintas e que a estrutura aprendida depende das suposições de cada modelo.
 
 
 \section{Projeto}
@@ -609,18 +673,52 @@ A Tabela~\ref{tab:configuracoes} resume as principais configurações utilizadas
 
 A Figura~\ref{fig:heatmap-baseline} mostra o RMSE médio de validação cruzada para a grade de regularização dos vieses do baseline. Ela complementa o resultado principal, sem ocupar espaço na seção de resultados.
 
-\begin{figure}[h]
+\begin{figure}[H]
     \centering
-    \includegraphics[width=0.5\linewidth]{figures/grade_regularizacao_baseline.png}
+    \includegraphics[width=0.7\linewidth]{figures/grade_regularizacao_baseline.png}
     \caption{RMSE médio de validação cruzada do baseline aditivo em função das regularizações dos vieses de usuário e filme.}
     \label{fig:heatmap-baseline}
 \end{figure}
 
-\begin{figure}[h]
+\begin{figure}[H]
     \centering
-    \includegraphics[width=0.7\linewidth]{figures/vieses_baseline.png}
+    \includegraphics[width=0.85\linewidth]{figures/vieses_baseline.png}
     \caption{Distribuição dos vieses de usuário e filme.}
     \label{fig:vieses-baseline}
 \end{figure}
+
+\subsection{Projeções dos espaços latentes coloridas por metadados}
+\label{ap:projecoes-metadados}
+
+As Figuras~\ref{fig:metadados-usuarios}, \ref{fig:metadados-filmes-gerais} apresentam as mesmas projeções da Figura~\ref{fig:projecoes-latentes}, agora coloridas pelos metadados utilizados na análise. Para usuários, são mostrados gênero e idade. Para filmes, são mostrados ano de lançamento, popularidade.
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.44\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/projecao_usuarios_genero.png}
+    \end{minipage}
+    \begin{minipage}{0.44\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/projecao_usuarios_idade.png}
+    \end{minipage}
+    \caption{Projeções dos espaços latentes de usuários coloridas por gênero (à esquerda) e idade (à direita).}
+    \label{fig:metadados-usuarios}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.44\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/projecoes_filme_ano.png}
+    \end{minipage}
+    \begin{minipage}{0.44\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/projecoes_filme_popularidade.png}
+    \end{minipage}
+    \caption{Projeções dos espaços latentes de filmes coloridas por ano de lançamento (à esquerda) e popularidade (à direita).}
+    \label{fig:metadados-filmes-gerais}
+\end{figure}
+
 
 \end{document}

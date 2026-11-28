@@ -26,8 +26,6 @@
 \usepackage{listings}
 \usepackage[inline]{enumitem}
 \usepackage{url}
-\usepackage[style=numeric,backend=bibtex]{biblatex}
-\addbibresource{refs.bib}
 \usepackage[hidelinks]{hyperref}
 
 
@@ -148,10 +146,54 @@
 
 
 \section{Problema, dados e protocolo}
-% - O problema de recomendação como aprendizado transdutivo em matrizes esparsas, com a notação usada: 𝑅,𝐳𝑢,𝐰𝑖,Ω.
-% - Análise dos dados: distribuição das notas, esparsidade, sinais de ausência não aleatória e perfil dos metadados.
-% - Protocolo: divisão treino/teste, validação cruzada, intervalos de confiança e métricas (RMSE, MAE, NLL e a métrica de lista, com a definição de acerto e de candidatos).
+\label{sec:problema}
 
+\subsection{Problema e dados}
+
+Em sistemas de recomendação, o principal objetivo é prever qual será a preferência de um usuário por um item ainda não avaliado, baseado em um histórico parcial de interações prévias dele \cite{raimundo2026projeto}. Nesse trabalho, estudaremos abordagens de sistemas de recomendação em um contexto de avaliação de filmes, a fim de prever as notas que um usuário daria a filmes que ainda não avaliou, com base em seu histórico de avaliações. Tratamos o problema como o preenchimento de uma matriz esparsa de notas $R \in \mathbb{R}^{n \times m}$, em que $n$ representa o número de usuários e $m$ o número de filmes. Como grande parte das avaliações não está disponível, a ideia é estimar as entradas não observadas a partir das que já existem.
+
+Assim, seja $\Omega$ o conjunto dos pares usuário-filme que possuem uma avaliação observada. Utilizamos como referência a seguinte formulação geral:
+
+\begin{equation}
+    R_{ui} = \mu + b_u + b_i +
+    f(\mathbf{z}_u, \mathbf{w}_i) + \epsilon_{ui},
+    \label{eq:modelo-geral}
+\end{equation}
+
+em que $\mu$ é a média global das notas, $b_u$ e $b_i$ representam os vieses do usuário e do filme, e $\mathbf{z}_u, \mathbf{w}_i \in \mathbb{R}^k$ são suas representações em um espaço latente de dimensão $k$. Nesse contexto, aplicamos uma abordagem transdutiva, na qual cada usuário e filme possui uma representação própria, que será aprendida a partir das avaliações disponíveis.
+
+O conjunto utilizado para a condução dos experimentos é o \textbf{\textit{MovieLens 100K}} \cite{harper2015movielens}, composto por 100.000 avaliações inteiras, de 1 a 5, feitas por 943 usuários sobre 1.682 filmes, e aproximadamente 93,7\% dos pares usuário-filme não possuem avaliação. A Tabela~\ref{tab:dados}, apresentada no Apêndice, resume as principais estatísticas do conjunto.
+
+
+Após a exploração inicial dos dados, observamos que as notas 4 e 3 são as mais frequentes, representando 34,2\% e 27,1\% das avaliações, respectivamente, mostrando uma não-uniformidade. A média geral é 3,53, indicando uma concentração ligeiramente maior de avaliações positivas. Também podemos observar uma diferença considerável na quantidade de avaliações por usuário e por filme, tendo em vista índices de Gini dessa quantidade são 0,472 para usuários e 0,629 para filmes, mostrando uma desigualdade na concentração de avaliações.
+
+Essa distribuição também está relacionada à ausência não aleatória de notas. Uma nota ausente não significa necessariamente uma avaliação negativa, tendo em vista que um usuário pode não avaliar um filme por não tê-lo assistido. O conjunto inclui ainda metadados de usuários, como idade, gênero e ocupação, e de filmes, como ano de lançamento e gênero, que foram utilizados posteriormente para analisar os espaços latentes, mas não como entrada dos modelos. Uma visualização inicial deles pode ser vista na Figura~\ref{fig:perfil-metadados}, no Apêndice.
+
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]
+        {figures/distribuicao_notas.png}
+    \caption{Distribuição das notas e das médias de avaliações por usuário e por filme}
+    \label{fig:distribuicao-notas}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]
+        {figures/atividade_cauda_longa.png}
+    \caption{Distribuição da quantidade de avaliações por usuário e por filme}
+    \label{fig:atividade}
+\end{figure}
+
+\subsection{Protocolo experimental}
+\label{sec:protocolo}
+
+Todos os modelos seguem o mesmo protocolo experimental. Inicialmente, os dados foram divididos em treino e teste, com proporção aproximada de 80\% e 20\%, estratificando as avaliações por usuário. Com isso, foram utilizadas 80.696 avaliações para treino e 19.304 para teste.
+
+A escolha dos hiperparâmetros foi feita por validação cruzada de 5 folds dentro do conjunto de treino, também distribuindo as avaliações de cada usuário entre os folds. Cada modelo foi ajustado novamente utilizando todo o conjunto de treino e avaliado uma única vez no teste. Para os resultados finais, calculamos intervalos de confiança de 95\% por bootstrap, com 1.000 reamostragens do conjunto de teste.
+
+Utilizamos RMSE como métrica principal e MAE como medida complementar, limitando as notas previstas ao intervalo de 1 a 5. Para os modelos probabilísticos, também calculamos a NLL média. Além da previsão de notas, avaliamos a qualidade das listas de recomendação por meio de Precision@10, HitRate@10 e NDCG@10. Consideramos relevante um filme com nota no teste maior ou igual a 4, e os candidatos foram todos os filmes que o usuário não havia avaliado no treino. Assim, essas métricas permitem avaliar não apenas o erro das notas, mas também a capacidade dos modelos de ordenar os filmes.
 
 \section{Modelos e suposições}
 % - O que cada modelo supõe e como é ajustado:
@@ -196,13 +238,67 @@
 % Próximos passos.
 
 \clearpage
-\section{Referências}
+\renewcommand{\refname}{Referências}
+
+\begin{thebibliography}{99}
+
+\bibitem{raimundo2026projeto}
+RAIMUNDO, M. M.
+\textit{Projeto Final -- Aprendizado Não Supervisionado:
+Modelos de recomendação e análise de espaços latentes}.
+Instituto de Computação, UNICAMP, 2026.
+Disponível em:
+\url{https://www.ic.unicamp.br/mraimundo/teaching/unsupervised-learning/projeto.html}.
+Acesso em: 28 nov. 2026.
+
+\bibitem{harper2015movielens}
+HARPER, F. M.; KONSTAN, J. A.
+The MovieLens Datasets: History and Context.
+\textit{ACM Transactions on Interactive Intelligent Systems},
+v. 5, n. 4, art. 19, 2015.
+DOI: \url{https://doi.org/10.1145/2827872}.
+
+\end{thebibliography}
 
 
 \clearpage
 \appendix
 \renewcommand{\thesection}{\Alph{section}}
 \setcounter{section}{0}
-\section{Appendix}
+\section{Apêndice}
+\renewcommand{\thetable}{\thesection.\arabic{table}}
+\renewcommand{\thefigure}{\thesection.\arabic{figure}}
+\setcounter{table}{0}
+\setcounter{figure}{0}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Resumo do conjunto MovieLens 100K.}
+    \label{tab:dados}
+    \small
+    \begin{tabular}{@{}lr@{}}
+        \toprule
+        Estatística & Valor \\
+        \midrule
+        Avaliações observadas & 100.000 \\
+        Usuários & 943 \\
+        Filmes & 1.682 \\
+        Densidade da matriz & 6,3\% \\
+        Média das notas & 3,53 \\
+        Desvio-padrão das notas & 1,13 \\
+        Avaliações por usuário (mediana) & 65 \\
+        Avaliações por usuário (mín.--máx.) & 20--737 \\
+        Avaliações por filme (mediana) & 27 \\
+        Avaliações por filme (mín.--máx.) & 1--583 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure} [h]
+    \centering
+    \includegraphics[width=0.90\linewidth]{figures/perfil-metadados.png}
+    \caption{Distribuição dos metadados dos usuários e dos filmes.}
+    \label{fig:placeholder}
+\end{figure}
 
 \end{document}

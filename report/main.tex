@@ -93,7 +93,7 @@
     \includegraphics[width=#1]{figures/Logo.pdf}%
   }{\IfFileExists{figures/Logo.jpg}{%
     \includegraphics[width=#1]{figures/Logo.jpg}%
-  }{%
+  }{%                    
     \fbox{\parbox[c][2.5cm][c]{0.25\textwidth}{\centering\small
       Adicione \path{figures/Logo.png}}}%
   }}}%
@@ -127,7 +127,7 @@
   {\large\bfseries Integrantes}\\[0.4cm]
   \begin{tabular*}{0.78\textwidth}{@{\extracolsep{\fill}} l r}
     Sara Beatriz da Silva Oliveira & 231288 \\[0.2cm]
-    Integrante 2                    & RA 2   \\
+    Arthur Rezende Salles da Costa & 166003   \\
   \end{tabular*}
 
   \vfill
@@ -526,15 +526,198 @@ PPCA e VAE linear apresentaram as geometrias mais semelhantes, com correlação 
 
 
 \section{Projeto}
-% Pergunta, hipótese, experimento, previsão e o que refutaria a hipótese.
-% O que foi implementado.
-% Resultados: a hipótese foi confirmada ou refutada?
-% O que o resultado ensina sobre o problema ou sobre o espaço latente.
+\label{sec:projeto}
+
+Nas etapas anteriores, cada usuário e cada filme recebeu uma representação própria, e a interação entre eles apareceu apenas por meio do produto interno entre vetores latentes. Nenhum modelo utilizou explicitamente quem avaliou o quê como uma estrutura de conexões. Nesta etapa, tratamos as avaliações como um grafo bipartido entre usuários e filmes e investigamos se representações aprendidas a partir dessa estrutura melhoram a recomendação.
+
+\subsection{Pergunta, hipótese e previsão}
+\label{subsec:projeto-hipotese}
+
+A pergunta que orientou o projeto foi: a conexão comportamental entre usuários e filmes, vista como um grafo, melhora a recomendação em relação a modelos que não utilizam a vizinhança do grafo?
+
+Nossa hipótese se baseia na homofilia, isto é, na tendência de nós semelhantes estarem mais conectados entre si do que com nós diferentes \cite{mcpherson2001homophily}. Se um usuário gosta de um filme, outros usuários que gostaram desse filme devem compartilhar opiniões sobre outros filmes. Assim, a posição de um nó no grafo, definida pelos seus vizinhos e pelos vizinhos dos vizinhos, carregaria informação de preferência que os vieses individuais e os metadados não carregam. Também esperávamos que a nota, utilizada como peso da aresta, reforçasse esse sinal.
+
+Antes de rodar os experimentos, definimos a seguinte previsão: os modelos de grafo apresentariam AUC e AP maiores que o \textit{preferential attachment} na predição de links, e RMSE e MAE menores que a baseline e a fatoração de matrizes na previsão de notas. Além disso, a versão ponderada pela nota superaria a não ponderada. A hipótese seria refutada se os modelos de grafo não superassem as referências sem grafo, isto é, se apresentassem desempenho pior ou intervalos de confiança sobrepostos. Para o peso, a refutação seria uma versão ponderada igual ou pior que a não ponderada.
+
+\subsection{O grafo usuário--filme}
+\label{subsec:projeto-grafo}
+
+No grafo, usuários e filmes são nós, e cada avaliação do treino é uma aresta, com a nota como peso. O grafo completo possui 943 usuários, 1.682 filmes e 100.000 arestas, com densidade bipartida de 0,063. A Figura~\ref{fig:grafo-grau} mostra a distribuição de grau das duas classes de nós.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figures/grafo_grau.png}
+    \caption{Distribuição de grau dos usuários (roxo) e dos filmes (laranja): histograma com intervalos logarítmicos (à esquerda) e CCDF em escala log-log (à direita).}
+    \label{fig:grafo-grau}
+\end{figure}
+
+Todos os usuários possuem pelo menos 20 avaliações, o que decorre da construção do MovieLens \cite{harper2015movielens}. Já os filmes apresentam uma cauda longa: 25\% deles possuem 6 avaliações ou menos, e cerca de 140 filmes possuem apenas uma. As duas distribuições têm cauda pesada, mas a CCDF se curva para baixo nos graus mais altos, então não seguem uma lei de potência simples. Alguns nós concentram muitas conexões, como um usuário com 737 avaliações e um filme com 583, e tendem a dominar as caminhadas aleatórias.
+
+\subsection{Modelos de grafo}
+\label{subsec:projeto-modelos}
+
+\subsubsection{node2vec ponderado}
+
+O node2vec aprende representações a partir de caminhadas aleatórias de segunda ordem \cite{grover2016node2vec}. Após um passo $t \to v$, a probabilidade de ir para um vizinho $x$ de $v$ é proporcional a
+
+\begin{equation}
+    \pi(v, x) = \alpha_{pq}(t, x)\, w_{vx},
+    \qquad
+    \alpha_{pq}(t, x) =
+    \begin{cases}
+        1/p, & \text{se } x = t,\\
+        1/q, & \text{caso contrário},
+    \end{cases}
+    \label{eq:node2vec}
+\end{equation}
+
+em que $w_{vx}$ é o peso da aresta. No node2vec original, existe um terceiro caso, para vizinhos de $v$ que também são vizinhos de $t$. Em um grafo bipartido, esse caso não ocorre, pois $t$ e $x$ pertencem à mesma classe de nós. Assim, apenas a razão $p/q$ importa. As caminhadas são tratadas como frases, e os embeddings de dimensão 64 são aprendidos por skip-gram com amostragem negativa \cite{mikolov2013word2vec}.
+
+\subsubsection{Graph Autoencoder com GCN}
+
+O Graph Autoencoder (GAE) utiliza uma rede convolucional em grafos (GCN) como codificador \cite{kipf2016vgae}. Cada camada GCN agrega as representações dos vizinhos de cada nó \cite{kipf2017gcn}:
+
+\begin{equation}
+    \mathbf{H}^{(l+1)} =
+    \sigma\left(
+    \tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}
+    \mathbf{H}^{(l)}\mathbf{W}^{(l)}
+    \right),
+    \label{eq:gcn}
+\end{equation}
+
+em que $\tilde{\mathbf{A}}$ é a matriz de adjacência com autolaços, $\tilde{\mathbf{D}}$ é sua matriz de graus e $\mathbf{H}^{(0)} = \mathbf{X}$ são as features dos nós. Na versão ponderada, $\tilde{\mathbf{A}}$ contém as notas; na não ponderada, contém uns. Utilizamos duas camadas, com dimensões 128 e 64, implementadas com PyTorch Geometric \cite{fey2019pyg}.
+
+Para a predição de links, o decodificador é o produto interno $\sigma(\mathbf{z}_u^\top \mathbf{z}_i)$, e o treinamento reconstrói as arestas do treino contra pares usuário--filme negativos, amostrados a cada época. Para a previsão de notas, utilizamos o mesmo codificador com um decodificador na forma da Equação~\ref{eq:modelo-geral}:
+
+\begin{equation}
+    \hat{R}_{ui} = \mu + b_u + b_i + \mathbf{z}_u^\top \mathbf{z}_i,
+    \label{eq:gae-notas}
+\end{equation}
+
+treinado por erro quadrático nas avaliações observadas, de forma semelhante a \cite{vandenberg2017gcmc}. A diferença em relação à fatoração de matrizes (Equação~\ref{eq:mf-predicao}) está na origem dos vetores latentes: na fatoração, eles são parâmetros livres; no GAE, são calculados a partir das features dos nós e da vizinhança no grafo.
+
+\subsubsection{Features dos nós}
+
+Testamos três conjuntos de features: identidade (vetor one-hot de cada nó), atributos e atributos com identidade. Os atributos de usuário são idade padronizada, gênero, ocupação (21 categorias) e região do CEP (primeiro dígito), totalizando 34 colunas. Os de filme são os 19 gêneros, o ano padronizado e um indicador de ano ausente, totalizando 21 colunas. Usuários e filmes compartilham um único vetor, com zeros nas colunas do outro tipo e um indicador do tipo de nó. Diferentemente das Etapas 1 e 2, aqui os metadados são utilizados como entrada do modelo.
+
+\subsubsection{Previsão de notas com node2vec}
+
+O node2vec não aprende vieses nem um decodificador de notas. Para manter a abordagem não supervisionada, sem ajustar um regressor sobre os embeddings, prevemos as notas por vizinhos mais próximos entre filmes:
+
+\begin{equation}
+    \hat{R}_{ui} = \bar{R}_u +
+    \frac{\sum_{j \in N_k(i;u)} s_{ij}\,(R_{uj} - \bar{R}_u)}
+         {\sum_{j \in N_k(i;u)} |s_{ij}|},
+    \label{eq:knn}
+\end{equation}
+
+em que $\bar{R}_u$ é a média do usuário, $s_{ij}$ é a similaridade de cosseno entre os embeddings dos filmes e $N_k(i;u)$ são os $k$ filmes avaliados por $u$ mais similares a $i$.
+
+\subsection{Protocolo e métricas}
+\label{subsec:projeto-protocolo}
+
+Utilizamos o mesmo protocolo das etapas anteriores (Seção~\ref{sec:protocolo}): a mesma divisão em treino e teste, validação cruzada de 5 folds estratificada por usuário para a escolha dos hiperparâmetros, ajuste final no treino completo e uma única avaliação no teste, com intervalos de confiança de 95\% por bootstrap com 1.000 reamostragens. Em cada fold, o grafo é construído apenas com as arestas de treino do fold.
+
+Avaliamos duas tarefas. Na previsão de notas, utilizamos RMSE e MAE, como nas Etapas 1 e 2, o que permite comparar diretamente todos os modelos. Na predição de links, a pergunta é se o usuário avaliou o filme, e utilizamos AUC e AP. Os positivos são as avaliações do conjunto avaliado, e os negativos são pares usuário--filme sem avaliação, amostrados uniformemente na proporção 1:1. Na validação cruzada, os negativos excluem apenas os pares do treino, de modo que o teste não é consultado. No teste, excluem todos os pares observados. Como referência sem embeddings, utilizamos o \textit{preferential attachment}, que pontua cada par pelo produto dos graus $d_u d_i$ \cite{libennowell2007link}. As grades de hiperparâmetros estão na Tabela~\ref{tab:configuracoes-grafo}, no Apêndice.
+
+\subsection{Resultados}
+\label{subsec:projeto-resultados}
+
+\subsubsection{Predição de links}
+
+A Tabela~\ref{tab:grafo-link} apresenta o desempenho no teste com a melhor configuração de cada modelo na validação cruzada. Todos os GAEs superaram o \textit{preferential attachment}, sem sobreposição dos intervalos de confiança. Pela validação cruzada, o melhor modelo foi o GAE com atributos e identidade, não ponderado, com AUC de 0.9301 e AP de 0.9190 no teste, contra 0.8978 e 0.8875 da referência. O node2vec, por outro lado, ficou bem abaixo da referência, com AUC de 0.8005 na versão não ponderada e 0.7842 na ponderada.
+
+\begin{table}[H]
+    \centering
+    \caption{Predição de links no conjunto de teste (melhor configuração da validação cruzada).}
+    \label{tab:grafo-link}
+    \small
+    \begin{tabular}{@{}lccc@{}}
+        \toprule
+        Modelo & AUC (CV) & AUC (IC95\%) & AP (IC95\%) \\
+        \midrule
+        GAE atributos + ID, ponderado & 0.9244 & \shortstack{\textbf{0.9375}\\[-1pt]\scriptsize [0.9351, 0.9396]} & \shortstack{\textbf{0.9293}\\[-1pt]\scriptsize [0.9260, 0.9324]} \\
+        GAE atributos + ID, não ponderado & \textbf{0.9262} & \shortstack{0.9301\\[-1pt]\scriptsize [0.9276, 0.9324]} & \shortstack{0.9190\\[-1pt]\scriptsize [0.9151, 0.9227]} \\
+        GAE ID, não ponderado & 0.9227 & \shortstack{0.9281\\[-1pt]\scriptsize [0.9254, 0.9305]} & \shortstack{0.9157\\[-1pt]\scriptsize [0.9116, 0.9193]} \\
+        GAE ID, ponderado & 0.9206 & \shortstack{0.9278\\[-1pt]\scriptsize [0.9252, 0.9301]} & \shortstack{0.9199\\[-1pt]\scriptsize [0.9163, 0.9232]} \\
+        GAE atributos, não ponderado & 0.9163 & \shortstack{0.9248\\[-1pt]\scriptsize [0.9222, 0.9273]} & \shortstack{0.9163\\[-1pt]\scriptsize [0.9125, 0.9202]} \\
+        GAE atributos, ponderado & 0.9155 & \shortstack{0.9241\\[-1pt]\scriptsize [0.9215, 0.9266]} & \shortstack{0.9168\\[-1pt]\scriptsize [0.9132, 0.9203]} \\
+        \textit{Preferential attachment} & 0.8885 & \shortstack{0.8978\\[-1pt]\scriptsize [0.8948, 0.9005]} & \shortstack{0.8875\\[-1pt]\scriptsize [0.8829, 0.8918]} \\
+        node2vec, não ponderado & 0.7738 & \shortstack{0.8005\\[-1pt]\scriptsize [0.7961, 0.8048]} & \shortstack{0.7656\\[-1pt]\scriptsize [0.7585, 0.7726]} \\
+        node2vec, ponderado & 0.7619 & \shortstack{0.7842\\[-1pt]\scriptsize [0.7799, 0.7884]} & \shortstack{0.7398\\[-1pt]\scriptsize [0.7327, 0.7475]} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsubsection{Previsão de notas}
+
+A Tabela~\ref{tab:grafo-notas} reúne os modelos de grafo e os modelos das Etapas 1 e 2 no mesmo conjunto de teste. O GAE escolhido pela validação cruzada (identidade, ponderado) obteve RMSE de 0.9056 (IC95\% [0.8959, 0.9153]) e MAE de 0.7085, contra 0.9077 (IC95\% [0.8984, 0.9174]) e 0.7142 da fatoração com vieses. Os intervalos praticamente coincidem, então os dois modelos empatam. O GAE superou, sem sobreposição dos intervalos, a baseline, o VAE não linear e o PCA imputado. Em relação ao PPCA, à fatoração sem vieses e ao VAE linear, o RMSE do GAE foi menor, mas os intervalos se tocam. O node2vec com vizinhos mais próximos obteve RMSE de 0.9419, no nível da baseline.
+
+\begin{table}[H]
+    \centering
+    \caption{Previsão de notas no conjunto de teste: modelos de grafo (em itálico) e modelos das Etapas 1 e 2.}
+    \label{tab:grafo-notas}
+    \small
+    \begin{tabular}{@{}lcc@{}}
+        \toprule
+        Modelo & RMSE (IC95\%) & MAE (IC95\%) \\
+        \midrule
+        \textit{GAE ID, não ponderado} & \shortstack{\textbf{0.9040}\\[-1pt]\scriptsize [0.8942, 0.9136]} & \shortstack{\textbf{0.7068}\\[-1pt]\scriptsize [0.6994, 0.7144]} \\
+        \textit{GAE ID, ponderado} (escolhido na CV) & \shortstack{0.9056\\[-1pt]\scriptsize [0.8959, 0.9153]} & \shortstack{0.7085\\[-1pt]\scriptsize [0.7012, 0.7163]} \\
+        MF com vieses & \shortstack{0.9077\\[-1pt]\scriptsize [0.8984, 0.9174]} & \shortstack{0.7142\\[-1pt]\scriptsize [0.7067, 0.7222]} \\
+        \textit{GAE atributos + ID, ponderado} & \shortstack{0.9081\\[-1pt]\scriptsize [0.8989, 0.9170]} & \shortstack{0.7190\\[-1pt]\scriptsize [0.7115, 0.7263]} \\
+        \textit{GAE atributos + ID, não ponderado} & \shortstack{0.9099\\[-1pt]\scriptsize [0.9003, 0.9192]} & \shortstack{0.7154\\[-1pt]\scriptsize [0.7079, 0.7229]} \\
+        \textit{GAE atributos, ponderado} & \shortstack{0.9193\\[-1pt]\scriptsize [0.9095, 0.9288]} & \shortstack{0.7235\\[-1pt]\scriptsize [0.7159, 0.7313]} \\
+        PPCA & \shortstack{0.9197\\[-1pt]\scriptsize [0.9099, 0.9298]} & \shortstack{0.7196\\[-1pt]\scriptsize [0.7120, 0.7278]} \\
+        \textit{GAE atributos, não ponderado} & \shortstack{0.9241\\[-1pt]\scriptsize [0.9144, 0.9334]} & \shortstack{0.7274\\[-1pt]\scriptsize [0.7197, 0.7354]} \\
+        MF sem vieses & \shortstack{0.9276\\[-1pt]\scriptsize [0.9185, 0.9370]} & \shortstack{0.7346\\[-1pt]\scriptsize [0.7272, 0.7428]} \\
+        VAE linear & \shortstack{0.9302\\[-1pt]\scriptsize [0.9206, 0.9402]} & \shortstack{0.7315\\[-1pt]\scriptsize [0.7239, 0.7393]} \\
+        Baseline aditiva & \shortstack{0.9355\\[-1pt]\scriptsize [0.9259, 0.9451]} & \shortstack{0.7382\\[-1pt]\scriptsize [0.7305, 0.7463]} \\
+        VAE não linear & \shortstack{0.9401\\[-1pt]\scriptsize [0.9305, 0.9505]} & \shortstack{0.7369\\[-1pt]\scriptsize [0.7295, 0.7450]} \\
+        \textit{node2vec + kNN, ponderado} & \shortstack{0.9419\\[-1pt]\scriptsize [0.9319, 0.9521]} & \shortstack{0.7393\\[-1pt]\scriptsize [0.7315, 0.7473]} \\
+        \textit{node2vec + kNN, não ponderado} & \shortstack{0.9462\\[-1pt]\scriptsize [0.9363, 0.9570]} & \shortstack{0.7413\\[-1pt]\scriptsize [0.7331, 0.7497]} \\
+        PCA imputado & \shortstack{0.9735\\[-1pt]\scriptsize [0.9633, 0.9832]} & \shortstack{0.7697\\[-1pt]\scriptsize [0.7615, 0.7781]} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+A Figura~\ref{fig:grafo-todos} resume as duas tarefas para todos os modelos. Os GAEs foram os únicos modelos com bom desempenho nas duas: empatam com a fatoração com vieses na previsão de notas e superam o \textit{preferential attachment} na predição de links, tarefa que os modelos das Etapas 1 e 2 não realizam.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figures/grafo_todos_modelos.png}
+    \caption{Desempenho de todos os modelos no mesmo conjunto de teste. À esquerda, RMSE na previsão de notas; à direita, AUC na predição de links. As barras representam os intervalos de confiança de 95\%, e as linhas tracejadas marcam a fatoração com vieses e o \textit{preferential attachment}. A média global (RMSE de 1.1218) fica fora da escala.}
+    \label{fig:grafo-todos}
+\end{figure}
+
+\subsubsection{Efeito do peso e das features}
+
+O efeito da nota como peso da aresta não foi consistente. Na predição de links, a versão não ponderada teve AUC de validação maior ou igual em todos os conjuntos de features, mas no teste a versão ponderada com atributos e identidade foi melhor (0.9375 contra 0.9301). Na previsão de notas, a versão ponderada foi melhor na validação, enquanto no teste a diferença ficou dentro dos intervalos (0.9056 contra 0.9040 com identidade). No node2vec, a versão ponderada perdeu nas duas tarefas.
+
+Quanto às features, na predição de links os atributos sozinhos ficaram próximos da identidade sozinha (AUC de validação de 0.916 contra 0.923), e a combinação dos dois foi a melhor. Isso indica que idade, ocupação, gêneros e ano, propagados pelo grafo, recuperam boa parte da informação de identidade, e um modelo apenas com atributos pode representar usuários e filmes sem histórico. Na previsão de notas, os atributos sozinhos foram piores que a identidade, com RMSE entre 0.9193 e 0.9241.
+
+Em termos de custo, cada ajuste do GAE levou cerca de 17 s em CPU, e cada ajuste do node2vec, cerca de 32 s, incluindo as caminhadas e o skip-gram. A validação cruzada completa das duas tarefas levou cerca de 1 h 15 min. Esses tempos foram medidos em outra execução e não são diretamente comparáveis aos da Tabela~\ref{tab:tempo}.
+
+\subsection{Discussão}
+\label{subsec:projeto-discussao}
+
+Comparando o previsto com o observado, a hipótese foi confirmada para o GAE na predição de links, mas refutada para o node2vec, que era a mudança proposta originalmente. A similaridade de cosseno entre embeddings do node2vec descarta a informação de grau, e, com negativos uniformes, o grau sozinho já separa bem os pares observados dos não observados \cite{yang2015rare}. Na previsão de notas, o GAE superou a baseline e os VAEs, mas empatou com a fatoração com vieses. Pelo critério definido antes do experimento, a hipótese é refutada em relação a esse modelo. A previsão de que a versão ponderada superaria a não ponderada também foi refutada.
+
+Sobre o espaço latente, os resultados mostram que a vizinhança contém sinal de preferência: o GAE, que agrega os vizinhos por meio da GCN, prevê links muito melhor que o grau e que o node2vec. O objetivo de treinamento também importa, pois o node2vec aprende coocorrências em caminhadas, enquanto o GAE aprende diretamente a reconstruir arestas ou notas. Como o decodificador do GAE de notas tem a mesma forma da fatoração de matrizes, o empate em RMSE sugere que a fatoração já captura a informação de coavaliação que a vizinhança acrescenta. Assim, o ganho do grafo aparece na pergunta ``quem avalia o quê'', e não em ``qual nota''.
+
+Os resultados possuem algumas limitações. Os negativos uniformes favorecem modelos baseados em popularidade, e negativos amostrados de acordo com o grau seriam um teste mais difícil. Utilizamos uma única semente, e o GAE apresentou variância entre execuções, com desvio-padrão de validação de até 0.018 no RMSE e de 0.036 em uma configuração instável. Os intervalos de confiança não são pareados entre modelos, e o número de épocas foi fixo, sem parada antecipada.
 
 \section{Conclusão}
-% Principais achados.
-% Limitações, como a abordagem transdutiva e o viés de seleção.
-% Próximos passos.
+\label{sec:conclusao}
+
+Neste trabalho, comparamos modelos de recomendação com diferentes suposições sobre a estrutura latente das avaliações do MovieLens 100K. Entre os modelos das Etapas 1 e 2, a fatoração de matrizes com vieses obteve o menor RMSE (0.9077) e MAE (0.7142), enquanto a fatoração sem vieses produziu as melhores métricas de lista, mostrando que menor erro de nota não implica necessariamente melhores recomendações. O PPCA foi o melhor modelo probabilístico, e o decodificador não linear do VAE não trouxe ganhos. Na análise dos espaços latentes, PPCA e VAE linear apresentaram as geometrias globais mais semelhantes, mas com vizinhanças locais distintas, e as características dos usuários foram pouco recuperáveis a partir das representações.
+
+No projeto, tratamos as avaliações como um grafo bipartido. O GAE com codificador GCN foi o único modelo com bom desempenho nas duas tarefas avaliadas: superou claramente o \textit{preferential attachment} na predição de links (AUC de 0.9301 contra 0.8978) e empatou com a fatoração com vieses na previsão de notas (RMSE de 0.9056 contra 0.9077). O node2vec não superou as referências, e a nota como peso da aresta não trouxe ganho consistente. Os metadados, utilizados como features do GAE, recuperaram boa parte da informação de identidade na predição de links.
+
+Como limitações, todos os modelos seguem uma abordagem transdutiva, em que cada usuário e filme precisa aparecer no treino, com exceção do GAE apenas com atributos. Além disso, as avaliações sofrem viés de seleção, pois a ausência de nota não é aleatória, e os negativos uniformes da predição de links não corrigem esse viés. Os resultados também dependem de uma única semente e de intervalos de confiança não pareados.
+
+Como próximos passos, propomos avaliar a predição de links com negativos amostrados de acordo com o grau, calcular as métricas de lista para os modelos de grafo, avaliar o GAE apenas com atributos em usuários e filmes novos, utilizar várias sementes e intervalos pareados, e investigar correções para o viés de seleção, como pesos pelo inverso da probabilidade de observação.
 
 \clearpage
 \renewcommand{\refname}{Referências}
@@ -580,6 +763,65 @@ Aprendizado Não Supervisionado.
 Instituto de Computação, UNICAMP, 2026.
 Disponível em:
 \url{https://www.ic.unicamp.br/mraimundo/teaching/unsupervised-learning/aula07/notas.html}.
+
+
+\bibitem{mcpherson2001homophily}
+MCPHERSON, M.; SMITH-LOVIN, L.; COOK, J. M.
+Birds of a Feather: Homophily in Social Networks.
+\textit{Annual Review of Sociology},
+v. 27, p. 415--444, 2001.
+DOI: \url{https://doi.org/10.1146/annurev.soc.27.1.415}.
+
+\bibitem{grover2016node2vec}
+GROVER, A.; LESKOVEC, J.
+node2vec: Scalable Feature Learning for Networks.
+In: \textit{Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining},
+p. 855--864, 2016.
+DOI: \url{https://doi.org/10.1145/2939672.2939754}.
+
+\bibitem{mikolov2013word2vec}
+MIKOLOV, T.; SUTSKEVER, I.; CHEN, K.; CORRADO, G.; DEAN, J.
+Distributed Representations of Words and Phrases and their Compositionality.
+In: \textit{Advances in Neural Information Processing Systems},
+p. 3111--3119, 2013.
+
+\bibitem{kipf2016vgae}
+KIPF, T. N.; WELLING, M.
+Variational Graph Auto-Encoders.
+\textit{NIPS Workshop on Bayesian Deep Learning}, 2016.
+Disponível em: \url{https://arxiv.org/abs/1611.07308}.
+
+\bibitem{kipf2017gcn}
+KIPF, T. N.; WELLING, M.
+Semi-Supervised Classification with Graph Convolutional Networks.
+In: \textit{International Conference on Learning Representations (ICLR)}, 2017.
+Disponível em: \url{https://arxiv.org/abs/1609.02907}.
+
+\bibitem{fey2019pyg}
+FEY, M.; LENSSEN, J. E.
+Fast Graph Representation Learning with PyTorch Geometric.
+\textit{ICLR Workshop on Representation Learning on Graphs and Manifolds}, 2019.
+Disponível em: \url{https://arxiv.org/abs/1903.02428}.
+
+\bibitem{vandenberg2017gcmc}
+VAN DEN BERG, R.; KIPF, T. N.; WELLING, M.
+Graph Convolutional Matrix Completion.
+\textit{arXiv preprint}, 2017.
+Disponível em: \url{https://arxiv.org/abs/1706.02263}.
+
+\bibitem{libennowell2007link}
+LIBEN-NOWELL, D.; KLEINBERG, J.
+The Link-Prediction Problem for Social Networks.
+\textit{Journal of the American Society for Information Science and Technology},
+v. 58, n. 7, p. 1019--1031, 2007.
+DOI: \url{https://doi.org/10.1002/asi.20591}.
+
+\bibitem{yang2015rare}
+YANG, Y.; LICHTENWALTER, R. N.; CHAWLA, N. V.
+Evaluating Link Prediction Methods.
+\textit{Knowledge and Information Systems},
+v. 45, n. 3, p. 751--782, 2015.
+DOI: \url{https://doi.org/10.1007/s10115-014-0789-0}.
 
 
 \end{thebibliography}
@@ -665,6 +907,37 @@ A Tabela~\ref{tab:configuracoes} resume as principais configurações utilizadas
         300 épocas e taxa de aprendizado 0.01.
         Decodificador não linear com 32 unidades ocultas.
         O parâmetro $\beta$ foi testado em $\{0.5,1,2\}$. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+A Tabela~\ref{tab:configuracoes-grafo} resume as configurações dos modelos do projeto. As implementações utilizaram NumPy, PyTorch, PyTorch Geometric e gensim, com semente fixada em 42.
+
+\begin{table}[H]
+    \centering
+    \caption{Configurações utilizadas no treinamento dos modelos de grafo.}
+    \label{tab:configuracoes-grafo}
+    \small
+    \begin{tabular}{@{}p{0.19\linewidth}p{0.72\linewidth}@{}}
+        \toprule
+        Modelo & Configuração \\
+        \midrule
+        node2vec &
+        10 caminhadas de comprimento 80 por nó, $q = 1$ e
+        $p \in \{0.5, 1, 2\}$. Skip-gram com dimensão 64,
+        janela 10, 5 negativos e 5 épocas. \\
+
+        node2vec + kNN &
+        Mesmos embeddings, com $k \in \{20, 50\}$ vizinhos. \\
+
+        GAE (links) &
+        Duas camadas GCN (128 e 64), 300 épocas com Adam e
+        taxa de aprendizado em $\{0.005, 0.01\}$.
+        Negativos usuário--filme reamostrados a cada época. \\
+
+        GAE (notas) &
+        Mesmo codificador, 300 épocas com Adam, taxa de
+        aprendizado 0.01 e \textit{weight decay} em $\{0, 10^{-5}\}$. \\
         \bottomrule
     \end{tabular}
 \end{table}
